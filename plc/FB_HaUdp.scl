@@ -1,0 +1,193 @@
+﻿FUNCTION_BLOCK "FB_HaUdp"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 2.0
+   VAR_INPUT
+      firstScan : Bool;               // prvni cyklus CPU (systemovy bit "FirstScan")
+      haIp1 : USInt := 192;
+      haIp2 : USInt := 168;
+      haIp3 : USInt := 1;
+      haIp4 : USInt := 10;
+      haPort : UInt := 2001;
+      localPort : UInt := 2000;
+      connId : CONN_OUC := 16#100;
+      interfaceId : HW_ANY := 64;
+      heartbeat : Time := T#60S;      // T#0MS = vypnuto
+   END_VAR
+
+   VAR_OUTPUT
+      connected : Bool;
+   END_VAR
+
+   VAR_IN_OUT
+      bits : Array[0..127] of Bool;   // spolecny obraz signalu PLC <-> HA
+   END_VAR
+
+   VAR
+      con : TCON;
+      snd : TUSEND;
+      rcv : TURCV;
+      tRetry : TON_TIME;
+      tAck : TON_TIME;
+      tBeat : TON_TIME;
+      conPar : TCON_IP_v4;
+      addr : TADDR_Param;
+      rxAddr : TADDR_Param;
+      tx : Array[0..19] of Byte;
+      rx : Array[0..35] of Byte;
+      img : Array[0..15] of Byte;
+      last : Array[0..15] of Byte;
+      txSeq : Byte;
+      cmdSeq : Byte;
+      txStep : USInt;
+      tries : USInt;
+      needSend : Bool;
+      waitAck : Bool;
+      i : Int;
+      sh : UInt;
+      m : Byte;
+      changed : Bool;
+      beatRst : Bool;
+      link : Bool;                    // interni stav spojeni
+   END_VAR
+
+BEGIN
+   #connected := #link;
+   // ---------- 0) po STOP/RUN a startu: znovu otevrit spojeni ----------
+   IF #firstScan THEN
+      #link := FALSE;
+      #txStep := 0;
+      #waitAck := FALSE;
+      #needSend := FALSE;
+      #tries := 0;
+      #cmdSeq := 16#00;
+   END_IF;
+
+   // ---------- 1) otevreni UDP portu ----------
+   IF NOT #link THEN
+      #conPar.InterfaceId := #interfaceId;
+      #conPar.ID := #connId;
+      #conPar.ConnectionType := 16#13;
+      #conPar.ActiveEstablished := FALSE;
+      #conPar.LocalPort := #localPort;
+      #addr.REM_IP_ADDR[1] := #haIp1;
+      #addr.REM_IP_ADDR[2] := #haIp2;
+      #addr.REM_IP_ADDR[3] := #haIp3;
+      #addr.REM_IP_ADDR[4] := #haIp4;
+      #addr.REM_PORT_NR := #haPort;
+   END_IF;
+
+   #tRetry(IN := NOT #link AND NOT #tRetry.Q, PT := T#1S);
+   #con(REQ := #tRetry.Q OR #firstScan, ID := #connId, CONNECT := #conPar);
+   IF #con.DONE OR (#con.ERROR AND #con.STATUS = W#16#80A3) THEN
+      #link := TRUE;
+      #needSend := TRUE;
+   END_IF;
+
+   #connected := #link;
+   IF NOT #link THEN
+      RETURN;
+   END_IF;
+
+   // ---------- 2) prijem (HA -> PLC), 36 B ----------
+   #rcv(EN_R := TRUE, ID := #connId, LEN := 36, DATA := #rx, ADDR := #rxAddr);
+
+   IF #rcv.NDR AND (#rcv.RCVD_LEN = 36) AND (#rx[0] = 16#A5)
+      AND (#rxAddr.REM_IP_ADDR[1] = #haIp1) AND (#rxAddr.REM_IP_ADDR[2] = #haIp2)
+      AND (#rxAddr.REM_IP_ADDR[3] = #haIp3) AND (#rxAddr.REM_IP_ADDR[4] = #haIp4) THEN
+
+      IF #rx[1] = 16#02 THEN              // povel: nastav / nuluj bity
+         IF #rx[2] <> #cmdSeq THEN        // opakovany povel neprovadet znovu
+            #cmdSeq := #rx[2];
+            FOR #i := 0 TO 127 DO
+               #sh := INT_TO_UINT(#i MOD 8);
+               #m := SHL(IN := B#16#1, N := #sh);
+               IF (#rx[4 + #i / 8] AND #m) <> B#16#0 THEN
+                  #bits[#i] := TRUE;
+               END_IF;
+               IF (#rx[20 + #i / 8] AND #m) <> B#16#0 THEN
+                  #bits[#i] := FALSE;
+               END_IF;
+            END_FOR;
+         END_IF;
+         #needSend := TRUE;               // odpoved = potvrzeni
+      ELSIF #rx[1] = 16#03 THEN           // HA potvrdilo stav
+         IF #rx[2] = #txSeq THEN
+            #waitAck := FALSE;
+         END_IF;
+      ELSIF #rx[1] = 16#04 THEN           // HA se pta na stav
+         #cmdSeq := 16#00;
+         #needSend := TRUE;
+      END_IF;
+   END_IF;
+
+   // ---------- 3) obraz bitu, odeslani jen pri zmene ----------
+   FOR #i := 0 TO 15 DO
+      #img[#i] := B#16#0;
+   END_FOR;
+   FOR #i := 0 TO 127 DO
+               #sh := INT_TO_UINT(#i MOD 8);
+      IF #bits[#i] THEN
+         #img[#i / 8] := #img[#i / 8] OR SHL(IN := B#16#1, N := #sh);
+      END_IF;
+   END_FOR;
+
+   #changed := FALSE;
+   FOR #i := 0 TO 15 DO
+      IF #img[#i] <> #last[#i] THEN
+         #changed := TRUE;
+      END_IF;
+   END_FOR;
+   IF #changed THEN
+      #needSend := TRUE;
+   END_IF;
+
+   // kontrolni zprava: po heartbeat bez odeslani; Q zustane TRUE, dokud se neodesle
+   #tBeat(IN := (#heartbeat > T#0MS) AND NOT #beatRst, PT := #heartbeat);
+   #beatRst := FALSE;
+   IF #tBeat.Q THEN
+      #needSend := TRUE;
+   END_IF;
+
+   // HA nepotvrdilo -> zopakovat max. 3x
+   #tAck(IN := #waitAck AND NOT #tAck.Q, PT := T#500MS);
+   IF #tAck.Q THEN
+      IF #tries < 3 THEN
+         #tries := #tries + 1;
+         #needSend := TRUE;
+      ELSE
+         #waitAck := FALSE;
+      END_IF;
+   END_IF;
+
+   IF #txStep = 2 THEN
+      #txStep := 0;
+   ELSIF (#txStep = 0) AND #needSend THEN
+      IF #changed THEN
+         #tries := 0;
+      END_IF;
+      IF #txSeq = 16#FF THEN
+         #txSeq := 16#00;
+      ELSE
+         #txSeq := USINT_TO_BYTE(BYTE_TO_USINT(#txSeq) + 1);
+      END_IF;
+      #tx[0] := 16#A5;
+      #tx[1] := 16#01;
+      #tx[2] := #txSeq;
+      #tx[3] := #cmdSeq;
+      FOR #i := 0 TO 15 DO
+         #tx[4 + #i] := #img[#i];
+         #last[#i] := #img[#i];
+      END_FOR;
+      #needSend := FALSE;
+      #waitAck := FALSE;
+      #beatRst := TRUE;                  // kazde odeslani restartuje casovac
+      #txStep := 1;
+   END_IF;
+
+   #snd(REQ := #txStep = 1, ID := #connId, LEN := 20, DATA := #tx, ADDR := #addr);
+   IF (#txStep = 1) AND (#snd.DONE OR #snd.ERROR) THEN
+      #txStep := 2;
+      #waitAck := TRUE;
+   END_IF;
+   #connected := #link;
+END_FUNCTION_BLOCK

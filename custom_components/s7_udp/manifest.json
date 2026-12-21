@@ -1,0 +1,13 @@
+{
+  "domain": "s7_udp",
+  "name": "Simatic S7 UDP",
+  "codeowners": ["@Dejv555"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Dejv555/HA-SIMATIC-S7-UDP-communication",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Dejv555/HA-SIMATIC-S7-UDP-communication/issues",
+  "requirements": [],
+  "version": "2.1.0"
+}

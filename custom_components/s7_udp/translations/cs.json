@@ -1,0 +1,47 @@
+{
+ "config": {
+  "step": {
+   "user": {
+    "title": "Simatic S7",
+    "description": "Zadejte IP adresu PLC a porty. Signály se přidají po vytvoření v Možnostech.",
+    "data": {
+     "host": "IP adresa PLC",
+     "port": "Port PLC (UDP)",
+     "listen_port": "Port v HA (UDP)",
+     "timeout": "Nedostupné po (s), 0 = vypnuto"
+    }
+   },
+   "reconfigure": {
+    "title": "Změna IP adresy a portů PLC",
+    "description": "",
+    "data": {
+     "host": "IP adresa PLC",
+     "port": "Port PLC (UDP)",
+     "listen_port": "Port v HA (UDP)",
+     "timeout": "Nedostupné po (s), 0 = vypnuto"
+    }
+   }
+  },
+  "abort": {
+   "already_configured": "Port nebo PLC je už nastavené.",
+   "reconfigure_successful": "Uloženo."
+  },
+  "error": {
+   "bad_host": "Zadejte IP adresu (např. 192.168.1.20), ne název."
+  }
+ },
+ "options": {
+  "step": {
+   "init": {
+    "title": "Signály",
+    "description": "Jeden řádek na signál: bit; typ; název; [device_class]\nTypy: light, switch, binary_sensor, button. Bit 0 až 127.\nPříklad: 10; binary_sensor; PIR chodba; motion\n{detail}",
+    "data": {
+     "signals": "Signály"
+    }
+   }
+  },
+  "error": {
+   "bad_line": "Chyba: {detail}"
+  }
+ }
+}

@@ -1,0 +1,23 @@
+// Globalni DB "DB_Ha" (optimalizovany pristup), jedina promenna:
+//     bits : Array[0..127] of Bool
+// Cislo prvku = cislo "bit" v Home Assistantu. Smer urcuje jen to, kdo bit zapisuje.
+
+// ---- vstupy z fyziky kopirujete do DB (PLC -> HA, jen cteni v HA) ----
+"DB_Ha".bits[10] := "I_PIR_Chodba";
+"DB_Ha".bits[11] := "I_PIR_Garaz";
+
+// ---- svetla: bity vasi stavove DB nahradte / napojte na "DB_Ha".bits[0..] ----
+// tlacitko dal prepina primo "DB_Ha".bits[0]; vystup:  "Q_Kuchyn" := "DB_Ha".bits[0];
+
+// ---- bity od HA (HA zapisuje, PLC cte) ----
+//   bits[20] = "potvrzeni z HA"   -> pouzijte ve vasi logice
+//   bits[21] = "reset" (tlacitko v HA, PLC si ho po zpracovani vynuluje)
+IF "DB_Ha".bits[21] THEN
+    // ... vase reset akce ...
+    "DB_Ha".bits[21] := FALSE;
+END_IF;
+
+// ---- komunikace (volat KAZDY cyklus) ----
+"FB_HaUdp_DB"(firstScan := "FirstScan",   // systemovy bit prvniho cyklu
+              haIp1 := 192, haIp2 := 168, haIp3 := 1, haIp4 := 10,
+              bits := "DB_Ha".bits);

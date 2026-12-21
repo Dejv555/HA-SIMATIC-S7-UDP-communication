@@ -1,0 +1,47 @@
+{
+ "config": {
+  "step": {
+   "user": {
+    "title": "Simatic S7",
+    "description": "Enter the PLC IP address and ports. Add signals afterwards in Options.",
+    "data": {
+     "host": "PLC IP address",
+     "port": "PLC port (UDP)",
+     "listen_port": "Listen port in HA (UDP)",
+     "timeout": "Unavailable after (s), 0 = off"
+    }
+   },
+   "reconfigure": {
+    "title": "Change PLC IP address and ports",
+    "description": "",
+    "data": {
+     "host": "PLC IP address",
+     "port": "PLC port (UDP)",
+     "listen_port": "Listen port in HA (UDP)",
+     "timeout": "Unavailable after (s), 0 = off"
+    }
+   }
+  },
+  "abort": {
+   "already_configured": "This PLC is already configured.",
+   "reconfigure_successful": "Saved."
+  },
+  "error": {
+   "bad_host": "Enter an IP address (e.g. 192.168.1.20), not a name."
+  }
+ },
+ "options": {
+  "step": {
+   "init": {
+    "title": "Signals",
+    "description": "One line per signal: bit; type; name; [device_class]\nTypes: light, switch, binary_sensor, button. Bit 0 to 127.\nExample: 10; binary_sensor; Hall PIR; motion\n{detail}",
+    "data": {
+     "signals": "Signals"
+    }
+   }
+  },
+  "error": {
+   "bad_line": "Error: {detail}"
+  }
+ }
+}
